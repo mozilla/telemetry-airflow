@@ -6,6 +6,7 @@ from airflow.hooks.base import BaseHook
 from airflow.operators.email import EmailOperator
 from airflow.providers.cncf.kubernetes.secret import Secret
 from airflow.utils.task_group import TaskGroup
+from airflow.utils.trigger_rule import TriggerRule
 from kubernetes.client import models as k8s
 
 from operators.gcp_container_operator import GKEPodOperator
@@ -18,7 +19,29 @@ DOCS = """\
     The jobs are run via the GKEPodOperator
 """
 
-SUPPORTED_LANGUAGES = ["en", "de"]
+SUPPORTED_LANGUAGES = [
+    "ca",
+    "de",
+    "en",
+    "es",
+    "eu",
+    "fr",
+    "ga",
+    "gl",
+    "it",
+    "nl",
+    "pl",
+    "pt",
+    "rm",
+    "sv",
+    "cs",
+    "da",
+    "fi",
+    "hu",
+    "nn",
+    "no",
+    "sk",
+]
 
 # Where the article blocklist job writes the blocklist and the Wikipedia indexer reads it.
 # Same project/bucket as the prod engagement data.
@@ -67,7 +90,7 @@ def merino_job(
     )
 
 
-def copy_wiki_dumps_task(lang: str):
+def copy_wiki_dumps_task(lang: str, **kwargs):
     return merino_job(
         name=f"wikipedia_indexer_copy_export_{lang}",
         task_display_name=f"copy_wiki_dumps_{lang}",
@@ -81,6 +104,7 @@ def copy_wiki_dumps_task(lang: str):
             "--language",
             lang,
         ],
+        **kwargs,
     )
 
 
@@ -206,8 +230,8 @@ with DAG(
 ) as dag:
     # The article blocklist is generated once from the English export. So, EN runs
     # first: copy export >> generate blocklist >> build the staging (index-only) and
-    # prod (index + upload blocked titles) indexes. Every other language waits for the
-    # blocklist to succeed, copies its own export, then runs the prod indexer in
+    # prod (index + upload blocked titles) indexes. Every other language copies its own
+    # export, then, once the blocklist has also succeeded, runs the prod indexer in
     # blocklist-only mode (uploads blocked titles, no index build).
     with TaskGroup(group_id="wikipedia_indexer_en"):
         en_article_blocklist_task = merino_job(
@@ -229,8 +253,9 @@ with DAG(
             ],
         )
 
+        en_copy_task = copy_wiki_dumps_task("en")
         (
-            copy_wiki_dumps_task("en")
+            en_copy_task
             >> en_article_blocklist_task
             >> [
                 ingest_wiki_dumps_task(
@@ -250,21 +275,21 @@ with DAG(
             ]
         )
 
+    previous_copy_task = en_copy_task
     for lang in SUPPORTED_LANGUAGES:
         if lang == "en":
             continue
         with TaskGroup(group_id=f"wikipedia_indexer_{lang}"):
-            (
-                en_article_blocklist_task
-                >> copy_wiki_dumps_task(lang)
-                >> ingest_wiki_dumps_task(
-                    lang,
-                    "prod",
-                    es_prod_connection,
-                    elasticsearch_prod_apikey_secret,
-                    mode="blocklist-only",
-                )
+            copy_task = copy_wiki_dumps_task(lang, trigger_rule=TriggerRule.ALL_DONE)
+            previous_copy_task >> copy_task
+            [en_article_blocklist_task, copy_task] >> ingest_wiki_dumps_task(
+                lang,
+                "prod",
+                es_prod_connection,
+                elasticsearch_prod_apikey_secret,
+                mode="blocklist-only",
             )
+        previous_copy_task = copy_task
 
     # Navigational suggestions task.
     prepare_domain_metadata_stage = merino_job(
