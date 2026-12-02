@@ -3,7 +3,6 @@ from typing import Any
 
 from airflow import DAG
 from airflow.hooks.base import BaseHook
-from airflow.operators.email import EmailOperator
 from airflow.providers.cncf.kubernetes.secret import Secret
 from airflow.utils.task_group import TaskGroup
 from airflow.utils.trigger_rule import TriggerRule
@@ -292,60 +291,22 @@ with DAG(
         previous_copy_task = copy_task
 
     # Navigational suggestions task.
-    prepare_domain_metadata_stage = merino_job(
-        "nav_suggestions_prepare_domain_metadata_stage",
+    prepare_domain_metadata_stage_gcp_v2 = merino_job(
+        "nav_suggestions_prepare_domain_metadata_stage_gcp_v2",
         arguments=[
             "navigational-suggestions",
             "prepare-domain-metadata",
             "--src-gcp-project",
             "moz-fx-data-shared-prod",
             "--dst-gcp-project",
-            "moz-fx-merino-nonprod-ee93",
+            "moz-fx-merino-nonprod-db57",
             "--dst-gcs-bucket",
-            "merino-images-stagepy",
+            "merino-images-stage",
             "--dst-cdn-hostname",
-            "stagepy-images.merino.nonprod.cloudops.mozgcp.net",
+            "stage-images.merino.nonprod.webservices.mozgcp.net",
             "--force-upload",
-            "--write-xcom",
         ],
-        do_xcom_push=True,
     )
-
-    prepare_domain_metadata_prod = merino_job(
-        "nav_suggestions_prepare_domain_metadata_prod",
-        arguments=[
-            "navigational-suggestions",
-            "prepare-domain-metadata",
-            "--src-gcp-project",
-            "moz-fx-data-shared-prod",
-            "--dst-gcp-project",
-            "moz-fx-merino-prod-1c2f ",
-            "--dst-gcs-bucket",
-            "merino-images-prodpy",
-            "--dst-cdn-hostname",
-            "merino-images.services.mozilla.com",
-            "--force-upload",
-            "--write-xcom",
-        ],
-        do_xcom_push=True,
-    )
-
-    on_domain_success = EmailOperator(
-        task_id="email_on_domain_success",
-        to=["disco-team@mozilla.com"],
-        subject="Navigational Suggestions Domain Metadata job successful",
-        html_content="""
-        Job completed. Download the new top picks json file on GCS.
-
-        Prod Top Pick JSON file: {{ task_instance.xcom_pull("nav_suggestions_prepare_domain_metadata_prod")["top_pick_url"]}}
-        Stage Top Pick JSON file: {{ task_instance.xcom_pull("nav_suggestions_prepare_domain_metadata_stage")["top_pick_url"]}}
-
-        Change Summary:
-        {{ task_instance.xcom_pull("nav_suggestions_prepare_domain_metadata_prod")["diff"]}}
-        """,
-    )
-
-    [prepare_domain_metadata_stage, prepare_domain_metadata_prod] >> on_domain_success
 
     prepare_domain_metadata_prod_gcp_v2 = merino_job(
         "nav_suggestions_prepare_domain_metadata_prod_gcp_v2",
