@@ -3,7 +3,6 @@ from typing import Any
 
 from airflow import DAG
 from airflow.hooks.base import BaseHook
-from airflow.operators.email import EmailOperator
 from airflow.providers.cncf.kubernetes.secret import Secret
 from airflow.utils.task_group import TaskGroup
 from airflow.utils.trigger_rule import TriggerRule
