@@ -101,6 +101,8 @@ def base_backfill_operator(dry_run):
         image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/private-bigquery-etl/private-bigquery-etl:latest",
         on_finish_action=OnFinishAction.DELETE_POD.value,
         reattach_on_restart=True,
+        # same service account as the scheduled shredder dag, which can write to stable tables
+        service_account_name="stable-table-editor",
     )
 
 
