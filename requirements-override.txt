@@ -6,3 +6,11 @@ looker_sdk==26.12.0
 
 # Upgrade `certifi` to remove the emSign root CA due to the eMudhra intermediate certificate incident.
 certifi==2026.10.19
+
+# Upgrade `apache-airflow-providers-cncf-kubernetes` to avoid a couple of gnarly bugs:
+# - https://github.com/apache/airflow/issues/68683 (KubernetesExecutor completed adoption set is never drained)
+# - https://github.com/apache/airflow/issues/68693 (KubernetesExecutor process leak when viewing running task logs)
+apache-airflow-providers-cncf-kubernetes==10.19.0
+# Also install the minimum version of newer dependencies required by apache-airflow-providers-cncf-kubernetes 10.19.0.
+apache-airflow-providers-common-compat==1.15.0
+cryptography==44.0.3
