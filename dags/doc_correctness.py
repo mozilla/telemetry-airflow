@@ -1,7 +1,7 @@
 """
 DAG for running the doc-correctness job and posting its review digest to Slack.
 
-Runs the doc-correctness Cloud Run job (`doc-correctness-prod` in `moz-fx-mozdata-agents-prod`) once a week (Mondays) and
+Runs the doc-correctness Cloud Run job (`doc-correctness-prod` in `moz-fx-mozdata-agents-prod`) once a week (Wednesdays) and
 posts its review digest to Slack.
 
 The job checks Data Platform docs against current sources and proposes fixes as draft docs PRs, unpublished
@@ -109,10 +109,12 @@ with DAG(
     "doc_correctness",
     doc_md=__doc__,
     tags=tags,
-    schedule_interval="0 6 * * 1",
+    schedule_interval="0 6 * * 3",
     start_date=datetime(2026, 12, 8),
     catchup=False,
     max_active_runs=1,
+    # Off until someone unpauses it in the UI, whatever the instance's default.
+    is_paused_upon_creation=True,
     default_args=default_args,
 ) as dag:
     run_job = GKEPodOperator(
