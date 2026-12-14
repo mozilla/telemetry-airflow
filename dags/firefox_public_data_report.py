@@ -165,6 +165,7 @@ user_activity_usage_behavior_export_v2 = GKEPodOperator(
         "moz-fx-data-static-websit-8565-analysis-output",
         "--gcs_path",
         "public-data-report/user_activity_v2",
+        "--locale_in_fxhealth",
     ],
     image_pull_policy="Always",
     dag=dag,
