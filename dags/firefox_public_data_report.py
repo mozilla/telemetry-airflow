@@ -128,10 +128,12 @@ user_activity = bigquery_etl_query(
     dag=dag,
 )
 
+# Pinned so the existing user_activity/ output keeps coming from a fixed image while
+# user_activity_export_v2 runs the latest image against user_activity_v2/
 user_activity_usage_behavior_export = GKEPodOperator(
     task_id="user_activity_export",
     name="user_activity_export",
-    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl@sha256:54626f6fd2f7d21f5eaa52354558220d2822e087d07190c79c759612e898639e",
     arguments=[
         "-m",
         "public_data_report.cli",
@@ -142,6 +144,26 @@ user_activity_usage_behavior_export = GKEPodOperator(
         "moz-fx-data-static-websit-8565-analysis-output",
         "--gcs_path",
         "public-data-report/user_activity",
+    ],
+    image_pull_policy="Always",
+    dag=dag,
+)
+
+# Updated version writing in parallel for testing
+user_activity_usage_behavior_export_v2 = GKEPodOperator(
+    task_id="user_activity_export_v2",
+    name="user_activity_export_v2",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
+    arguments=[
+        "-m",
+        "public_data_report.cli",
+        "user_activity",
+        "--bq_table",
+        "moz-fx-data-shared-prod.telemetry_derived.public_data_report_user_activity_v1",
+        "--gcs_bucket",
+        "moz-fx-data-static-websit-8565-analysis-output",
+        "--gcs_path",
+        "public-data-report/user_activity_v2",
     ],
     image_pull_policy="Always",
     dag=dag,
@@ -214,12 +236,28 @@ annotations_export = GKEPodOperator(
     dag=dag,
 )
 
+# Pinned so the existing datasets/ output keeps coming from a fixed image while
+# ensemble_transposer_v2 runs the latest image against datasets_v2/
 ensemble_transposer = GKEPodOperator(
     task_id="ensemble_transposer",
     name="ensemble_transposer",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer@sha256:28cea6ab9d45ce555e7ea18d98dc87ad9e20fe2b55533ad3396de90518919bf2",
+    env_vars={
+        "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
+    },
+    image_pull_policy="Always",
+    dag=dag,
+)
+
+# Updated version writing in parallel for testing
+ensemble_transposer_v2 = GKEPodOperator(
+    task_id="ensemble_transposer_v2",
+    name="ensemble_transposer_v2",
     image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer:latest",
     env_vars={
         "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
+        "OUTPUT_PREFIX": "datasets_v2",
+        "USER_ACTIVITY_PATH": "user_activity_v2",
     },
     image_pull_policy="Always",
     dag=dag,
@@ -230,15 +268,16 @@ ensemble_transposer = GKEPodOperator(
     wait_for_main_ping
     >> hardware_report_query
     >> hardware_report_export
-    >> ensemble_transposer
+    >> [ensemble_transposer, ensemble_transposer_v2]
 )
 (
     wait_for_clients_last_seen
     >> user_activity
     >> user_activity_usage_behavior_export
-    >> ensemble_transposer
+    >> [ensemble_transposer, ensemble_transposer_v2]
 )
-annotations_export >> ensemble_transposer
+user_activity >> user_activity_usage_behavior_export_v2 >> ensemble_transposer_v2
+annotations_export >> [ensemble_transposer, ensemble_transposer_v2]
 wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
 [
     wait_for_analytics_aggregations,
