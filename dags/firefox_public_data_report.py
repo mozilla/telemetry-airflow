@@ -246,6 +246,8 @@ ensemble_transposer = GKEPodOperator(
     image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer@sha256:05fb41feeeead8965f3592b7259ae63165d0a152fa2ba23ed57185e4552a4c41",
     env_vars={
         "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
+        "OUTPUT_PREFIX": "datasets",
+        "USER_ACTIVITY_PATH": "user_activity",
     },
     image_pull_policy="Always",
     dag=dag,
