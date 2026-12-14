@@ -129,11 +129,12 @@ user_activity = bigquery_etl_query(
 )
 
 # Pinned so the existing user_activity/ output keeps coming from a fixed image while
-# user_activity_export_v2 writes the Glean-backed files to user_activity_v2/
+# user_activity_export_v2 writes the new versions to user_activity_v2/
 user_activity_usage_behavior_export = GKEPodOperator(
     task_id="user_activity_export",
     name="user_activity_export",
-    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl@sha256:54626f6fd2f7d21f5eaa52354558220d2822e087d07190c79c759612e898639e",
+    # https://github.com/mozilla/firefox-public-data-report-etl/commit/2558ce700f3ba386fa91f03f339542fa21817d49
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl@sha256:bb96d55c593169c698b81a900de7daafb35d7fcd9797748a0ca39e30289e942a",
     arguments=[
         "-m",
         "public_data_report.cli",
@@ -144,6 +145,26 @@ user_activity_usage_behavior_export = GKEPodOperator(
         "moz-fx-data-static-websit-8565-analysis-output",
         "--gcs_path",
         "public-data-report/user_activity",
+    ],
+    image_pull_policy="Always",
+    dag=dag,
+)
+
+# Updated version writing to _v2 in parallel for testing
+user_activity_usage_behavior_export_v2 = GKEPodOperator(
+    task_id="user_activity_export_v2",
+    name="user_activity_export_v2",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
+    arguments=[
+        "-m",
+        "public_data_report.cli",
+        "user_activity",
+        "--bq_table",
+        "moz-fx-data-shared-prod.telemetry_derived.public_data_report_user_activity_v1",
+        "--gcs_bucket",
+        "moz-fx-data-static-websit-8565-analysis-output",
+        "--gcs_path",
+        "public-data-report/user_activity_v2",
     ],
     image_pull_policy="Always",
     dag=dag,
@@ -197,28 +218,6 @@ user_activity_glean = bigquery_etl_query(
     dag=dag,
 )
 
-# Writes fxhealth.json and webusage.json to user_activity_v2/ from the view that holds legacy weeks
-# before its boundary date and Glean weeks from it. The legacy weeks it reads are already written, so
-# this waits only on the Glean table.
-user_activity_usage_behavior_export_v2 = GKEPodOperator(
-    task_id="user_activity_export_v2",
-    name="user_activity_export_v2",
-    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
-    arguments=[
-        "-m",
-        "public_data_report.cli",
-        "user_activity_glean",
-        "--bq_table",
-        "moz-fx-data-shared-prod.telemetry.public_data_report_user_activity",
-        "--gcs_bucket",
-        "moz-fx-data-static-websit-8565-analysis-output",
-        "--gcs_path",
-        "public-data-report/user_activity_v2",
-    ],
-    image_pull_policy="Always",
-    dag=dag,
-)
-
 annotations_export = GKEPodOperator(
     task_id="annotations_export",
     name="annotations_export",
@@ -243,7 +242,8 @@ annotations_export = GKEPodOperator(
 ensemble_transposer = GKEPodOperator(
     task_id="ensemble_transposer",
     name="ensemble_transposer",
-    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer@sha256:28cea6ab9d45ce555e7ea18d98dc87ad9e20fe2b55533ad3396de90518919bf2",
+    # https://github.com/mozilla/ensemble-transposer/commit/52c75fb410c0d69c865ae34d5abd94e57ea71118
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer@sha256:05fb41feeeead8965f3592b7259ae63165d0a152fa2ba23ed57185e4552a4c41",
     env_vars={
         "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
     },
@@ -251,7 +251,7 @@ ensemble_transposer = GKEPodOperator(
     dag=dag,
 )
 
-# Updated version writing in parallel for testing
+# Updated version writing to _v2 in parallel for testing
 ensemble_transposer_v2 = GKEPodOperator(
     task_id="ensemble_transposer_v2",
     name="ensemble_transposer_v2",
@@ -278,10 +278,10 @@ ensemble_transposer_v2 = GKEPodOperator(
     >> user_activity_usage_behavior_export
     >> ensemble_transposer
 )
+user_activity >> user_activity_usage_behavior_export_v2 >> ensemble_transposer_v2
 annotations_export >> [ensemble_transposer, ensemble_transposer_v2]
 wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
 [
     wait_for_analytics_aggregations,
     wait_for_glean_baseline_active_users,
 ] >> user_activity_glean
-user_activity_glean >> user_activity_usage_behavior_export_v2 >> ensemble_transposer_v2
