@@ -129,7 +129,7 @@ user_activity = bigquery_etl_query(
 )
 
 # Pinned so the existing user_activity/ output keeps coming from a fixed image while
-# user_activity_export_v2 runs the latest image against user_activity_v2/
+# user_activity_export_v2 writes the Glean-backed files to user_activity_v2/
 user_activity_usage_behavior_export = GKEPodOperator(
     task_id="user_activity_export",
     name="user_activity_export",
@@ -144,26 +144,6 @@ user_activity_usage_behavior_export = GKEPodOperator(
         "moz-fx-data-static-websit-8565-analysis-output",
         "--gcs_path",
         "public-data-report/user_activity",
-    ],
-    image_pull_policy="Always",
-    dag=dag,
-)
-
-# Updated version writing in parallel for testing
-user_activity_usage_behavior_export_v2 = GKEPodOperator(
-    task_id="user_activity_export_v2",
-    name="user_activity_export_v2",
-    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
-    arguments=[
-        "-m",
-        "public_data_report.cli",
-        "user_activity",
-        "--bq_table",
-        "moz-fx-data-shared-prod.telemetry_derived.public_data_report_user_activity_v1",
-        "--gcs_bucket",
-        "moz-fx-data-static-websit-8565-analysis-output",
-        "--gcs_path",
-        "public-data-report/user_activity_v2",
     ],
     image_pull_policy="Always",
     dag=dag,
@@ -214,6 +194,28 @@ user_activity_glean = bigquery_etl_query(
     destination_table="public_data_report_user_activity_glean_v1",
     project_id="moz-fx-data-shared-prod",
     dataset_id="telemetry_derived",
+    dag=dag,
+)
+
+# Writes fxhealth.json and webusage.json to user_activity_v2/ from the view that holds legacy weeks
+# before its boundary date and Glean weeks from it. The legacy weeks it reads are already written, so
+# this waits only on the Glean table.
+user_activity_usage_behavior_export_v2 = GKEPodOperator(
+    task_id="user_activity_export_v2",
+    name="user_activity_export_v2",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
+    arguments=[
+        "-m",
+        "public_data_report.cli",
+        "user_activity_glean",
+        "--bq_table",
+        "moz-fx-data-shared-prod.telemetry.public_data_report_user_activity",
+        "--gcs_bucket",
+        "moz-fx-data-static-websit-8565-analysis-output",
+        "--gcs_path",
+        "public-data-report/user_activity_v2",
+    ],
+    image_pull_policy="Always",
     dag=dag,
 )
 
@@ -274,12 +276,12 @@ ensemble_transposer_v2 = GKEPodOperator(
     wait_for_clients_last_seen
     >> user_activity
     >> user_activity_usage_behavior_export
-    >> [ensemble_transposer, ensemble_transposer_v2]
+    >> ensemble_transposer
 )
-user_activity >> user_activity_usage_behavior_export_v2 >> ensemble_transposer_v2
 annotations_export >> [ensemble_transposer, ensemble_transposer_v2]
 wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
 [
     wait_for_analytics_aggregations,
     wait_for_glean_baseline_active_users,
 ] >> user_activity_glean
+user_activity_glean >> user_activity_usage_behavior_export_v2 >> ensemble_transposer_v2
