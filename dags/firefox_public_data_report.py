@@ -289,6 +289,20 @@ ensemble_transposer_v2 = GKEPodOperator(
     dag=dag,
 )
 
+# Glean version, reading user_activity_glean_export's output and writing to datasets_v3/
+ensemble_transposer_v3 = GKEPodOperator(
+    task_id="ensemble_transposer_v3",
+    name="ensemble_transposer_v3",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer:latest",
+    env_vars={
+        "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
+        "OUTPUT_PREFIX": "datasets_v3",
+        "USER_ACTIVITY_PATH": "user_activity_v3",
+    },
+    image_pull_policy="Always",
+    dag=dag,
+)
+
 
 (
     wait_for_main_ping
@@ -310,3 +324,8 @@ wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
     wait_for_glean_baseline_active_users,
 ] >> user_activity_glean
 [user_activity, user_activity_glean] >> user_activity_glean_export
+[
+    user_activity_glean_export,
+    hardware_report_export,
+    annotations_export,
+] >> ensemble_transposer_v3
