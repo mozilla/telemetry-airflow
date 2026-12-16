@@ -42,7 +42,7 @@ mimicking how `utils/gcp.py` and the `bigquery-etl` generated DAGs set them up.
 
 Intended to be triggered manually to smoke test Airflow/provider upgrades in dev/stage/prod.
 
-Tasks named `*_on_odd_try` are intended to fail on odd try numbers and succeed on retry.
+Tasks with `fail_on_odd_try` or `timeout_on_odd_try` in the name are intended to fail on odd try numbers and succeed on retry.
 
 #### Owner
 
@@ -162,11 +162,11 @@ with DAG(
         execution_timeout=datetime.timedelta(minutes=2),
     )
 
-    test_gke_pod_on_finish_delete_pod = GKEPodOperator(
-        task_id="test_gke_pod_on_finish_delete_pod",
+    test_gke_pod_fail_on_odd_try_on_finish_delete_pod = GKEPodOperator(
+        task_id="test_gke_pod_fail_on_odd_try_on_finish_delete_pod",
         image=test_image,
         cmds=["sh", "-c"],
-        arguments=["exit 0"],
+        arguments=[is_even_try + " || exit 1"],
         reattach_on_restart=True,
         on_finish_action=OnFinishAction.DELETE_POD.value,
     )
