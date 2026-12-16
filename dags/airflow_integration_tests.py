@@ -142,6 +142,13 @@ with DAG(
         reattach_on_restart=True,
         email_on_retry=True,
         on_retry_callback=TaskRetrySlackNotifier("#dataops-alerts"),
+        doc_md=(
+            "Expected behavior:\n"
+            "* Fails on odd tries and succeeds on even tries.\n"
+            "* Every try always starts a new pod.\n"
+            "* Pods for failed tries are kept.\n"
+            "* Pods for succeeded tries are deleted."
+        ),
     )
 
     test_gke_pod_no_reattach_fail_on_odd_try = GKEPodOperator(
@@ -150,9 +157,15 @@ with DAG(
         cmds=["sh", "-c"],
         arguments=[is_even_try + " || exit 1"],
         reattach_on_restart=False,
+        doc_md=(
+            "Expected behavior:\n"
+            "* Fails on odd tries and succeeds on even tries.\n"
+            "* Every try always starts a new pod.\n"
+            "* Pods for failed tries are kept.\n"
+            "* Pods for succeeded tries are deleted."
+        ),
     )
 
-    # When the task times out the still-running pod should be deleted.
     test_gke_pod_timeout_on_odd_try = GKEPodOperator(
         task_id="test_gke_pod_timeout_on_odd_try",
         image=test_image,
@@ -160,6 +173,13 @@ with DAG(
         arguments=[is_even_try + " || sleep 180"],
         reattach_on_restart=True,
         execution_timeout=datetime.timedelta(minutes=2),
+        doc_md=(
+            "Expected behavior:\n"
+            "* Times out on odd tries and succeeds on even tries.\n"
+            "* Every try always starts a new pod.\n"
+            "* When the task times out the still-running pod is deleted.\n"
+            "* Pods for succeeded tries are deleted."
+        ),
     )
 
     test_gke_pod_fail_on_odd_try_on_finish_delete_pod = GKEPodOperator(
@@ -169,6 +189,12 @@ with DAG(
         arguments=[is_even_try + " || exit 1"],
         reattach_on_restart=True,
         on_finish_action=OnFinishAction.DELETE_POD.value,
+        doc_md=(
+            "Expected behavior:\n"
+            "* Fails on odd tries and succeeds on even tries.\n"
+            "* Every try always starts a new pod.\n"
+            "* Pods for all tries are deleted."
+        ),
     )
 
     test_gke_pod_secret = GKEPodOperator(
