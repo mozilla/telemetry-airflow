@@ -172,9 +172,9 @@ with DAG(
         task_id="test_gke_pod_timeout_on_odd_try",
         image=test_image,
         cmds=["sh", "-c"],
-        arguments=[is_even_try + " || sleep 180"],
+        arguments=[is_even_try + " || sleep 360"],
         reattach_on_restart=True,
-        execution_timeout=datetime.timedelta(minutes=2),
+        execution_timeout=datetime.timedelta(minutes=5),
         doc_md=(
             "Expected behavior:\n"
             "* Times out on odd tries and succeeds on even tries.\n"
@@ -248,7 +248,7 @@ with DAG(
         gcp_conn_id="google_cloud_shared_prod",
         deferrable=True,
         poke_interval=datetime.timedelta(minutes=1),
-        timeout=datetime.timedelta(minutes=2),
+        timeout=datetime.timedelta(minutes=5),
     )
 
     test_bigquery_table_partition_existence_sensor = (
