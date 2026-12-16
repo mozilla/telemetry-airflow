@@ -1,7 +1,10 @@
+import logging
+
 import kubernetes.client as k8s
 from airflow.providers.cncf.kubernetes.operators.pod import (
     KubernetesPodOperatorCallback,
     OnFinishAction,
+    PodPhase,
 )
 from airflow.providers.google.cloud.operators.kubernetes_engine import (
     GKEStartPodOperator as UpstreamGKEPodOperator,
@@ -10,6 +13,8 @@ from airflow.providers.google.cloud.operators.kubernetes_engine import (
     KubernetesEnginePodLink,
 )
 from airflow.utils.context import Context
+
+logger = logging.getLogger(__name__)
 
 
 class GKEPodOperatorCallbacks(KubernetesPodOperatorCallback):
@@ -56,9 +61,9 @@ class GKEPodOperator(UpstreamGKEPodOperator):
         startup_timeout_seconds=240,
         do_xcom_push=False,
         reattach_on_restart=False,
-        # Don't leave the pod running if the task was stopped for a reason other than the pod
-        # succeeding/failing, like a pod startup timeout or a task execution timeout.
-        on_finish_action=OnFinishAction.DELETE_ACTIVE_POD.value,
+        # Delete succeeded pods to avoid hitting GKE's terminated pod garbage collection threshold
+        # of 1,000 pods, which would cause failed pods to get deleted earlier than we'd like.
+        on_finish_action=OnFinishAction.DELETE_SUCCEEDED_POD.value,
         # Defined in Airflow's UI -> Admin -> Connections
         gcp_conn_id="google_cloud_airflow_gke",
         project_id="moz-fx-data-airflow-gke-prod",
@@ -113,3 +118,38 @@ class GKEPodOperator(UpstreamGKEPodOperator):
             pod_name=pod.metadata.name,
         )
         return pod
+
+    def process_pod_deletion(self, pod: k8s.V1Pod, *, reraise=True) -> bool:
+        """Deletes the pod if necessary and returns whether the pod was deleted."""
+        if pod is None:
+            return False
+
+        # Since we don't set on_finish_action="delete_pod" the pod may be left running if the task
+        # was stopped for a reason other than the pod succeeding/failing, like a pod startup timeout
+        # or a task execution timeout (this could be considered a bug in the Kubernetes provider).
+        # As a workaround we delete the pod during cleanup if it's still running.
+        try:
+            remote_pod: k8s.V1Pod = self.client.read_namespaced_pod(
+                pod.metadata.name, pod.metadata.namespace
+            )
+            if (
+                remote_pod.status.phase not in PodPhase.terminal_states
+                and self.on_finish_action != OnFinishAction.DELETE_POD
+            ):
+                logger.info(
+                    f"Deleting {remote_pod.status.phase.lower()} pod: {pod.metadata.name}"
+                )
+                self.pod_manager.delete_pod(remote_pod)
+                return True
+
+            return super().process_pod_deletion(pod, reraise=reraise)
+        except Exception as e:
+            if isinstance(e, k8s.ApiException) and e.status == 404:
+                # Ignore "404 Not Found" errors, and treat the pod as deleted since it's gone.
+                logger.warning(f'Pod "{pod.metadata.name}" not found.')
+                return True
+            elif reraise:
+                raise
+            else:
+                logger.exception(e)
+                return False
