@@ -21,7 +21,7 @@ from utils.slack import TaskRetrySlackNotifier
 
 default_args = {
     "owner": "srose@mozilla.com",
-    "email": ["srose@mozilla.com"],
+    "email": [],
     "start_date": datetime.datetime(2026, 12, 14),
     "end_date": None,
     "depends_on_past": False,
@@ -141,6 +141,7 @@ with DAG(
         arguments=[is_even_try + " || exit 1"],
         reattach_on_restart=True,
         email_on_retry=True,
+        email=["telemetry-alerts@mozilla.com"],
         on_retry_callback=TaskRetrySlackNotifier("#dataops-alerts"),
         doc_md=(
             "Expected behavior:\n"
