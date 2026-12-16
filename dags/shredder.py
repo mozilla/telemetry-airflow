@@ -145,6 +145,23 @@ flat_rate = GKEPodOperator(
         "glean_telemetry_derived.cohort_weekly_active_clients_staging_v1",
         # column removal
         *column_removal_backfill_tables,
+        # TEMPORARY until 2026-12-21 run completes: large tables that will be one-time backfilled;
+        # skipping so work isn't duplicated
+        # For https://mozilla-hub.atlassian.net/browse/DENG-11870
+        "telemetry_derived.newtab_interactions_v1",
+        "telemetry_derived.newtab_visits_v1",
+        "firefox_desktop_derived.serp_events_v2",
+        "firefox_desktop_derived.urlbar_events_daily_engagement_by_product_result_type_v1",
+        "telemetry_derived.addons_v2",
+        "firefox_desktop_stable.messaging_system_v1",
+        "syncstorage_derived.events_stream_v1",
+        "firefox_desktop_stable.sync_v1",
+        "syncstorage_stable.events_v1",
+        "telemetry_derived.newtab_clients_daily_v1",
+        "telemetry_derived.events_1pct_v1",
+        "firefox_desktop_derived.onboarding_v2",
+        "ads_derived.firefox_desktop_visits_revenue_v1",
+        "addons_derived.firefox_desktop_addons_by_client_legacy_source_v1",
     ],
     container_resources=k8s.V1ResourceRequirements(
         requests={"memory": "3072Mi"},
