@@ -120,7 +120,7 @@ class GKEPodOperator(UpstreamGKEPodOperator):
         return pod
 
     def process_pod_deletion(self, pod: k8s.V1Pod, *, reraise=True) -> bool:
-        """Deletes the pod if necessary and returns whether the pod was deleted."""
+        """Delete the pod if necessary and return whether the pod was deleted."""
         if pod is None:
             return False
 
