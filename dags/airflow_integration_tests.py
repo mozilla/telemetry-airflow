@@ -147,7 +147,7 @@ with DAG(
             "Expected behavior:\n"
             "* Fails on odd tries and succeeds on even tries.\n"
             "* Every try always starts a new pod.\n"
-            "* Retry notifications are emailed to `telemetry-alerts@mozilla.com` and posted in the `#dataops-alerts` Slack channel.\n"
+            "* Retry notifications are emailed to telemetry-alerts@mozilla.com and posted in the #dataops-alerts Slack channel.\n"
             "* Pods for failed tries are kept.\n"
             "* Pods for succeeded tries are deleted."
         ),
