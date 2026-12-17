@@ -54,12 +54,6 @@ class GKEPodOperator(UpstreamGKEPodOperator):
 
     """
 
-    # Disable the templating setting for the `on_finish_action` field because that
-    # mangles the field's enum value into an incompatible string representation.
-    template_fields = tuple(
-        set(UpstreamGKEPodOperator.template_fields) - {"on_finish_action"}
-    )
-
     def __init__(
         self,
         image_pull_policy="Always",
@@ -67,9 +61,8 @@ class GKEPodOperator(UpstreamGKEPodOperator):
         startup_timeout_seconds=240,
         do_xcom_push=False,
         reattach_on_restart=False,
-        # Delete succeeded pods to avoid an upstream operator bug where re-running successful tasks
-        # with `reattach_on_restart` enabled doesn't actually start a new pod if a pod from a
-        # previous successful try exists (https://mozilla-hub.atlassian.net/browse/DENG-8670).
+        # Delete succeeded pods to avoid hitting GKE's terminated pod garbage collection threshold
+        # of 1,000 pods, which would cause failed pods to get deleted earlier than we'd like.
         on_finish_action=OnFinishAction.DELETE_SUCCEEDED_POD.value,
         # Defined in Airflow's UI -> Admin -> Connections
         gcp_conn_id="google_cloud_airflow_gke",
@@ -112,16 +105,24 @@ class GKEPodOperator(UpstreamGKEPodOperator):
         Set GKE pod link during pod creation.
 
         Workaround for https://github.com/apache/airflow/issues/46658
-        This is meant for apache-airflow-providers-google==14.0.0
+        This is needed for apache-airflow-providers-google < 22.0.0
         """
         pod = super().get_or_create_pod(pod_request_obj, context)
         self.pod = pod
-        KubernetesEnginePodLink.persist(context=context, task_instance=self)
+        KubernetesEnginePodLink.persist(
+            context=context,
+            project_id=self.project_id,
+            location=self.location,
+            cluster_name=self.cluster_name,
+            namespace=pod.metadata.namespace,
+            pod_name=pod.metadata.name,
+        )
         return pod
 
-    def process_pod_deletion(self, pod: k8s.V1Pod, *, reraise=True):
+    def process_pod_deletion(self, pod: k8s.V1Pod, *, reraise=True) -> bool:
+        """Delete the pod if necessary and return whether the pod was deleted."""
         if pod is None:
-            return
+            return False
 
         # Since we don't set on_finish_action="delete_pod" the pod may be left running if the task
         # was stopped for a reason other than the pod succeeding/failing, like a pod startup timeout
@@ -139,13 +140,16 @@ class GKEPodOperator(UpstreamGKEPodOperator):
                     f"Deleting {remote_pod.status.phase.lower()} pod: {pod.metadata.name}"
                 )
                 self.pod_manager.delete_pod(remote_pod)
-            else:
-                super().process_pod_deletion(pod, reraise=reraise)
+                return True
+
+            return super().process_pod_deletion(pod, reraise=reraise)
         except Exception as e:
             if isinstance(e, k8s.ApiException) and e.status == 404:
-                # Ignore "404 Not Found" errors.
+                # Ignore "404 Not Found" errors, and treat the pod as deleted since it's gone.
                 logger.warning(f'Pod "{pod.metadata.name}" not found.')
+                return True
             elif reraise:
                 raise
             else:
                 logger.exception(e)
+                return False

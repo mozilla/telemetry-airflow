@@ -1,12 +1,16 @@
 # Reiterate the Airflow version requirement in case `pip install` is called on this file without `--no-deps`.
-apache-airflow==2.10.5
+apache-airflow==2.11.2
 
-# There's a bug in apache-airflow-providers-google 12.0.0 where Dataproc operators fail to import
-# without OpenLineage installed, which was fixed in 14.0.0 (https://github.com/apache/airflow/pull/46561).
-apache-airflow-providers-google==14.0.0
-# Also install the minimum version of newer dependencies required by apache-airflow-providers-google 14.0.0.
-apache-airflow-providers-common-compat==1.4.0
-google-cloud-build==3.31.0
+# Looker >= 26.18 requires Looker SDK >= 26.4 (https://mozilla-hub.atlassian.net/browse/DENG-11573).
+looker_sdk==26.12.0
 
 # Upgrade `certifi` to remove the emSign root CA due to the eMudhra intermediate certificate incident.
 certifi==2026.10.19
+
+# Upgrade `apache-airflow-providers-cncf-kubernetes` to avoid a couple of gnarly bugs:
+# - https://github.com/apache/airflow/issues/68683 (KubernetesExecutor completed adoption set is never drained)
+# - https://github.com/apache/airflow/issues/68693 (KubernetesExecutor process leak when viewing running task logs)
+apache-airflow-providers-cncf-kubernetes==10.19.0
+# Also install the minimum version of newer dependencies required by apache-airflow-providers-cncf-kubernetes 10.19.0.
+apache-airflow-providers-common-compat==1.15.0
+cryptography==44.0.3
