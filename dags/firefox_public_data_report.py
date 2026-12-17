@@ -218,6 +218,28 @@ user_activity_glean = bigquery_etl_query(
     dag=dag,
 )
 
+# Reads the view telemetry.public_data_report_user_activity, which takes weeks before its
+# boundary date from the legacy table and the rest from the Glean table, so this waits on both
+# tables' tasks.
+user_activity_glean_export = GKEPodOperator(
+    task_id="user_activity_glean_export",
+    name="user_activity_glean_export",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/firefox-public-data-report-etl/firefox-public-data-report-etl:latest",
+    arguments=[
+        "-m",
+        "public_data_report.cli",
+        "user_activity_glean",
+        "--bq_table",
+        "moz-fx-data-shared-prod.telemetry.public_data_report_user_activity",
+        "--gcs_bucket",
+        "moz-fx-data-static-websit-8565-analysis-output",
+        "--gcs_path",
+        "public-data-report/user_activity_v3",
+    ],
+    image_pull_policy="Always",
+    dag=dag,
+)
+
 annotations_export = GKEPodOperator(
     task_id="annotations_export",
     name="annotations_export",
@@ -267,6 +289,20 @@ ensemble_transposer_v2 = GKEPodOperator(
     dag=dag,
 )
 
+# Glean version, reading user_activity_glean_export's output and writing to datasets_v3/
+ensemble_transposer_v3 = GKEPodOperator(
+    task_id="ensemble_transposer_v3",
+    name="ensemble_transposer_v3",
+    image="us-docker.pkg.dev/moz-fx-data-artifacts-prod/ensemble-transposer/ensemble-transposer:latest",
+    env_vars={
+        "GCS_BUCKET_NAME": "moz-fx-data-static-websit-8565-ensemble",
+        "OUTPUT_PREFIX": "datasets_v3",
+        "USER_ACTIVITY_PATH": "user_activity_v3",
+    },
+    image_pull_policy="Always",
+    dag=dag,
+)
+
 
 (
     wait_for_main_ping
@@ -287,3 +323,9 @@ wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
     wait_for_analytics_aggregations,
     wait_for_glean_baseline_active_users,
 ] >> user_activity_glean
+[user_activity, user_activity_glean] >> user_activity_glean_export
+[
+    user_activity_glean_export,
+    hardware_report_export,
+    annotations_export,
+] >> ensemble_transposer_v3
