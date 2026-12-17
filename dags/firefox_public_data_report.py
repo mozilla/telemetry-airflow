@@ -41,10 +41,11 @@ dag = DAG(
     # runs any week that never got a run, such as while the DAG was paused, in order; a timed-out
     # week already has a failed run, so catchup doesn't rerun it
     catchup=True,
-    # one run at a time, so every sensor has a 24-hour timeout: with Airflow's 7-day default, a
-    # sensor waiting on a late upstream would hold its week's run until the next week's was due.
-    # After a timeout, once the upstream is done, clear the sensor marked failed in that week's
-    # run, with downstream, to write the week
+    # one run at a time, so backfill and catch-up runs write weeks in order and an older week's
+    # export can't overwrite the site's newer files. So every sensor has a 24-hour timeout: with
+    # Airflow's 7-day default, a sensor waiting on a late upstream would also hold the next week's
+    # run. After a timeout, once the upstream is done, clear the sensor marked failed in that
+    # week's run, with downstream, to write the week
     max_active_runs=1,
     doc_md=__doc__,
     tags=tags,
@@ -59,7 +60,7 @@ wait_for_main_ping = ExternalTaskSensor(
     execution_delta=timedelta(days=-6),
     check_existence=True,
     mode="reschedule",
-    timeout=timedelta(hours=24).total_seconds(),
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
@@ -76,7 +77,7 @@ wait_for_copy_deduplicate_all = ExternalTaskSensor(
     execution_delta=timedelta(days=-6),
     check_existence=True,
     mode="reschedule",
-    timeout=timedelta(hours=24).total_seconds(),
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
@@ -122,7 +123,7 @@ wait_for_clients_last_seen = ExternalTaskSensor(
     execution_delta=timedelta(days=-6, hours=-1),
     check_existence=True,
     mode="reschedule",
-    timeout=timedelta(hours=24).total_seconds(),
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
