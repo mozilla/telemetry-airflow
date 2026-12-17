@@ -38,6 +38,15 @@ dag = DAG(
     "firefox_public_data_report",
     default_args=default_args,
     schedule_interval="0 1 * * MON",
+    # runs the weeks missed since the latest run (such as while the DAG was paused) one at a
+    # time and oldest first because of max_active_runs=1. A timed-out week already has a failed
+    # run so catchup doesn't rerun it
+    catchup=True,
+    # one run at a time, so backfill and catch-up runs write weeks in order and an older week's
+    # export can't overwrite the site's newer files. So every sensor has a 24-hour timeout: with
+    # Airflow's 7-day default, a sensor waiting on a late upstream would also hold the next week's
+    # run. After a timeout, once the upstream is done, clear the sensor marked failed in that
+    # week's run, with downstream, to write the week
     max_active_runs=1,
     doc_md=__doc__,
     tags=tags,
@@ -52,6 +61,7 @@ wait_for_main_ping = ExternalTaskSensor(
     execution_delta=timedelta(days=-6),
     check_existence=True,
     mode="reschedule",
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
@@ -59,8 +69,8 @@ wait_for_main_ping = ExternalTaskSensor(
     dag=dag,
 )
 
-# both queries read the week's Glean metrics pings, so wait for Sunday's copy_deduplicate_all,
-# which includes the firefox_desktop metrics copy
+# the hardware and legacy user activity queries read the week's Glean metrics pings, so wait for
+# Sunday's copy_deduplicate_all, which includes the firefox_desktop metrics copy
 wait_for_copy_deduplicate_all = ExternalTaskSensor(
     task_id="wait_for_copy_deduplicate_all",
     external_dag_id="copy_deduplicate",
@@ -68,6 +78,7 @@ wait_for_copy_deduplicate_all = ExternalTaskSensor(
     execution_delta=timedelta(days=-6),
     check_existence=True,
     mode="reschedule",
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
@@ -113,6 +124,7 @@ wait_for_clients_last_seen = ExternalTaskSensor(
     execution_delta=timedelta(days=-6, hours=-1),
     check_existence=True,
     mode="reschedule",
+    timeout=timedelta(hours=24),
     allowed_states=ALLOWED_STATES,
     failed_states=FAILED_STATES,
     pool="DATA_ENG_EXTERNALTASKSENSOR",
@@ -173,8 +185,7 @@ user_activity_usage_behavior_export_v2 = GKEPodOperator(
 # The Glean user activity query reads MAU for the week's Monday, written by bqetl_analytics_aggregations:
 # Desktop in its run for that Monday, and mobile, with partition_offset -1d, in the next day's run. It reads
 # top languages for the week's Sunday, from bqetl_glean_usage's baseline_active_users, which also waits on
-# baseline_clients_last_seen. The timeouts stop a late upstream from holding the run, and every other
-# branch's next week, open.
+# baseline_clients_last_seen.
 # No ExternalTaskMarker in the upstream DAGs, on purpose: clearing or backfilling an upstream task would then
 # rerun this task and rewrite published weeks.
 wait_for_analytics_aggregations = ExternalTaskSensor(
