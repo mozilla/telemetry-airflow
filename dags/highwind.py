@@ -32,10 +32,11 @@ default_args = {
     "start_date": datetime(2026, 9, 3),
     "email_on_failure": True,
     "email_on_retry": False,
-    # A run recomputes every live experiment, so a retry costs a second full run's worth of
-    # scanning. The job already isolates per-experiment failures and exits non-zero only when every
-    # experiment failed, which is not a condition a retry fixes.
-    "retries": 0,
+    # The job exits non-zero only when every experiment failed, which happens when a query shared by
+    # all of them fails. The transient case is a query hitting BigQuery's six hour limit on a
+    # saturated shared reservation, so one retry an hour later gives that contention time to clear.
+    "retries": 1,
+    "retry_delay": timedelta(hours=1),
 }
 
 TAGS = [Tag.ImpactTier.tier_3, Tag.Triage.no_triage]
