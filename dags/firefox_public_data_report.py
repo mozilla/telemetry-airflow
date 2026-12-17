@@ -38,9 +38,13 @@ dag = DAG(
     "firefox_public_data_report",
     default_args=default_args,
     schedule_interval="0 1 * * MON",
-    # one run at a time, so every sensor has a timeout: a sensor waiting forever on a late upstream
-    # would hold every later week's run, with no failure email. After a timeout, once the upstream
-    # is done, clear the sensor marked failed in that week's run, with downstream, to write the week
+    # runs any week that never got a run, such as while the DAG was paused, in order; a timed-out
+    # week already has a failed run, so catchup doesn't rerun it
+    catchup=True,
+    # one run at a time, so every sensor has a 24-hour timeout: with Airflow's 7-day default, a
+    # sensor waiting on a late upstream would hold its week's run until the next week's was due.
+    # After a timeout, once the upstream is done, clear the sensor marked failed in that week's
+    # run, with downstream, to write the week
     max_active_runs=1,
     doc_md=__doc__,
     tags=tags,
