@@ -38,8 +38,9 @@ dag = DAG(
     "firefox_public_data_report",
     default_args=default_args,
     schedule_interval="0 1 * * MON",
-    # runs any week that never got a run, such as while the DAG was paused, in order; a timed-out
-    # week already has a failed run, so catchup doesn't rerun it
+    # runs the weeks missed since the latest run (such as while the DAG was paused) one at a
+    # time and oldest first because of max_active_runs=1. A timed-out week already has a failed
+    # run so catchup doesn't rerun it
     catchup=True,
     # one run at a time, so backfill and catch-up runs write weeks in order and an older week's
     # export can't overwrite the site's newer files. So every sensor has a 24-hour timeout: with
