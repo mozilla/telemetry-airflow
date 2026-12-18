@@ -53,6 +53,8 @@ Tasks with `fail_on_odd_try` or `timeout_on_odd_try` in the name are intended to
 {tags_md}
 """
 
+# `alpine` is a standard minimal image to use, but `alpine:3.24.1` in particular was chosen because
+# `apache-airflow-providers-cncf-kubernetes` 10.19.0 happens to also use that for its XCom sidecars.
 test_image = "alpine:3.24.1"
 
 test_secret = Secret(
@@ -79,6 +81,17 @@ with DAG(
         cmds=["sh", "-c"],
         arguments=["sleep 60"],
         reattach_on_restart=True,
+        doc_md=(
+            "Expected behavior:\n"
+            "* Succeeds after running for one minute.\n"
+            "* Every try always starts a new pod, including when clearing a previously run task.\n"
+            "* The test_external_task_sensor_reschedule and test_external_task_sensor_deferrable sensors wait for this task to succeed.\n"
+            "* Clearing this task with the default downstream and recursive options should also clear four additional tasks:\n"
+            "  * test_gke_pod_external.test_external_task_sensor_deferrable\n"
+            "  * test_gke_pod_external.test_external_task_sensor_reschedule\n"
+            "  * test_external_task_sensor_deferrable\n"
+            "  * test_external_task_sensor_reschedule\n"
+        ),
     )
 
     # These external task sensors aren't technically waiting on external DAG tasks, but this works for testing.
@@ -147,7 +160,8 @@ with DAG(
             "Expected behavior:\n"
             "* Fails on odd tries and succeeds on even tries.\n"
             "* Every try always starts a new pod.\n"
-            "* Retry notifications are emailed to telemetry-alerts@mozilla.com and posted in the #dataops-alerts Slack channel.\n"
+            "* Retry notifications are emailed to [telemetry-alerts@mozilla.com](https://groups.google.com/a/mozilla.com/g/telemetry-alerts)\n"
+            "  and posted in the [#dataops-alerts](https://mozilla.enterprise.slack.com/archives/CF32SJCDS) Slack channel.\n"
             "* Pods for failed tries are kept.\n"
             "* Pods for succeeded tries are deleted."
         ),
