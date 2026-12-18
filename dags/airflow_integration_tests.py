@@ -53,6 +53,8 @@ Tasks with `fail_on_odd_try` or `timeout_on_odd_try` in the name are intended to
 {tags_md}
 """
 
+# `alpine` is a standard minimal image to use, but `alpine:3.24.1` in particular was chosen because
+# `apache-airflow-providers-cncf-kubernetes` 10.19.0 happens to also use that for its XCom sidecars.
 test_image = "alpine:3.24.1"
 
 test_secret = Secret(
