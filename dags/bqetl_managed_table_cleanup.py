@@ -93,7 +93,7 @@ github_app_private_key = Secret(
     deploy_type="env",
     deploy_target="GITHUB_APP_PRIVATE_KEY",
     secret="airflow-gke-restricted-secrets",
-    key="bqetl_managed_table_cleanup_secret__github_app_private_key",
+    key="bqetl_managed_table_cleanup__github_app_private_key",
 )
 
 # not run with bash -x, which would log the token
