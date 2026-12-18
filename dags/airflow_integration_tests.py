@@ -81,6 +81,17 @@ with DAG(
         cmds=["sh", "-c"],
         arguments=["sleep 60"],
         reattach_on_restart=True,
+        doc_md=(
+            "Expected behavior:\n"
+            "* Succeeds after running for one minute.\n"
+            "* Every try always starts a new pod, including when clearing a previously run task.\n"
+            "* The test_external_task_sensor_reschedule and test_external_task_sensor_deferrable sensors wait for this task to succeed.\n"
+            "* Clearing this task with the default downstream and recursive options should also clear four additional tasks:\n"
+            "  * test_gke_pod_external.test_external_task_sensor_deferrable\n"
+            "  * test_gke_pod_external.test_external_task_sensor_reschedule\n"
+            "  * test_external_task_sensor_deferrable\n"
+            "  * test_external_task_sensor_reschedule\n"
+        ),
     )
 
     # These external task sensors aren't technically waiting on external DAG tasks, but this works for testing.
