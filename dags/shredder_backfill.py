@@ -91,8 +91,9 @@ def base_backfill_operator(dry_run):
             "--end-date={{ params.request_end_date }}",
             "--start-date={{ params.request_start_date }}",
             "--no-use-dml",
-            # low parallelism to reduce slot contention with scheduled task
-            "--parallelism=1",
+            # low parallelism to reduce slot contention with scheduled task.
+            # dry runs don't use slots, so they can run with higher parallelism
+            f"--parallelism={10 if dry_run else 1}",
             "--billing-project=moz-fx-data-bq-batch-prod",
             "--only",
         ],
