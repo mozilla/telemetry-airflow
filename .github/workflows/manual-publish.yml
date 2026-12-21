@@ -67,7 +67,7 @@ jobs:
             -t "${IMAGE}:${GIT_TAG}"
 
       - name: Push Docker image to GAR
-        uses: mozilla-it/deploy-actions/docker-push@ef0f037316873ff408a598f1cd98876dd7851e53  # v6.7.0
+        uses: mozilla/deploy-actions/docker-push@ef0f037316873ff408a598f1cd98876dd7851e53  # v6.7.0
         with:
           project_id: moz-fx-telemetry-airflow-prod
           image_tags: ${{ steps.meta.outputs.tags }}
