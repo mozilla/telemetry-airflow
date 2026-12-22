@@ -13,7 +13,7 @@ DOCS = """
 Runs a Docker image that does the following:
 
 1. Translates incoming broken sites reports to English with ML.TRANSLATE.
-2. Classifies translated reports as valid/invalid using [bugbug](https://github.com/mozilla/bugbug).
+2. Classifies the reports as valid/invalid with Gemini (BigQuery `AI.GENERATE`).
 3. Stores translation and classification results in BQ.
 
 The container is defined in
