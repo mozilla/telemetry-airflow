@@ -344,7 +344,7 @@ with DAG(
     check_ohttp_info_sections.set_upstream(schema_generator)
 
     # Publish the generated schemas to Google Artifact Registry (GAR), both as a
-    # generic tarball and as a FROM-scratch OCI image.
+    # generic tarball and as an OCI image.
     #
     # The publishing logic lives in jobs/publish_schemas_to_gar.sh.
     publish_schemas_to_gar_script = "gs://moz-fx-data-prod-airflow-dataproc-artifacts/jobs/publish_schemas_to_gar.sh"
