@@ -229,9 +229,13 @@ user_activity_glean = bigquery_etl_query(
     dag=dag,
 )
 
-# Reads the view telemetry.public_data_report_user_activity, which takes weeks before its
-# boundary date from the legacy table and the rest from the Glean table, so this waits on both
-# tables' tasks.
+# Reads the view telemetry.public_data_report_user_activity, whose weeks from the boundary
+# (2027-02-01, set in view.sql) come from the Glean table, so this task waits only on the
+# user_activity_glean task. A view-boundary rollback would make the newest weeks legacy again,
+# so the rollback would also add the user_activity task back upstream. Separately, to correct a
+# week before 2027-02-01, clear the user_activity task, then clear the user_activity_glean_export
+# task once the user_activity task finishes (the export is no longer downstream of the
+# user_activity task), or let the next Monday's run pick the week up.
 user_activity_glean_export = GKEPodOperator(
     task_id="user_activity_glean_export",
     name="user_activity_glean_export",
@@ -334,7 +338,7 @@ wait_for_copy_deduplicate_all >> [hardware_report_query, user_activity]
     wait_for_analytics_aggregations,
     wait_for_glean_baseline_active_users,
 ] >> user_activity_glean
-[user_activity, user_activity_glean] >> user_activity_glean_export
+user_activity_glean >> user_activity_glean_export
 [
     user_activity_glean_export,
     hardware_report_export,
