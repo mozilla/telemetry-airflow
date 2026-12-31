@@ -146,6 +146,25 @@ def ingest_wiki_dumps_task(lang: str, env: str, es_connection, es_secret, mode: 
     )
 
 
+def index_wiki_search_as_you_type_task(lang: str, env: str, es_connection, es_secret):
+    """Copy the index from ingest_wiki_dumps_task into a search as you type index."""
+    return merino_job(
+        name=f"wikipedia_indexer_search_as_you_type_{env}_{lang}",
+        task_display_name=f"index_wiki_search_as_you_type_{env}_{lang}",
+        arguments=[
+            "wikipedia-indexer",
+            "index-search-as-you-type",
+            "--language",
+            lang,
+            "--version",
+            "v1",
+            "--elasticsearch-url",
+            str(es_connection.host),
+        ],
+        secrets=[es_secret],
+    )
+
+
 default_args = {
     "owner": "disco-team@mozilla.com",
     "start_date": datetime.datetime(2023, 2, 1),
@@ -253,25 +272,36 @@ with DAG(
         )
 
         en_copy_task = copy_wiki_dumps_task("en")
+        en_ingest_staging_task = ingest_wiki_dumps_task(
+            "en",
+            "staging",
+            es_staging_connection,
+            elasticsearch_stage_apikey_secret,
+            mode="index-only",
+        )
+        en_ingest_prod_task = ingest_wiki_dumps_task(
+            "en",
+            "prod",
+            es_prod_connection,
+            elasticsearch_prod_apikey_secret,
+            mode="both",
+        )
         (
             en_copy_task
             >> en_article_blocklist_task
-            >> [
-                ingest_wiki_dumps_task(
-                    "en",
-                    "staging",
-                    es_staging_connection,
-                    elasticsearch_stage_apikey_secret,
-                    mode="index-only",
-                ),
-                ingest_wiki_dumps_task(
-                    "en",
-                    "prod",
-                    es_prod_connection,
-                    elasticsearch_prod_apikey_secret,
-                    mode="both",
-                ),
-            ]
+            >> [en_ingest_staging_task, en_ingest_prod_task]
+        )
+        en_ingest_staging_task >> index_wiki_search_as_you_type_task(
+            "en",
+            "staging",
+            es_staging_connection,
+            elasticsearch_stage_apikey_secret,
+        )
+        en_ingest_prod_task >> index_wiki_search_as_you_type_task(
+            "en",
+            "prod",
+            es_prod_connection,
+            elasticsearch_prod_apikey_secret,
         )
 
     previous_copy_task = en_copy_task
